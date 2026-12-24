@@ -55,21 +55,30 @@ def _tokenize(query: str) -> list[str]:
     return [fold_text(token) for token in TOKEN_RE.findall(query) if len(token) >= 2]
 
 
+def _yo_fold(value: str) -> str:
+    """Ё/е без смены длины строки: нужно для смещений в исходном тексте."""
+    return value.replace("ё", "е").replace("Ё", "Е")
+
+
+def _token_pattern(token: str) -> re.Pattern[str]:
+    return re.compile(re.escape(_yo_fold(token)), re.IGNORECASE)
+
+
 def _count_occurrences(haystack: str, needle: str) -> int:
     if not needle:
         return 0
-    return haystack.count(needle)
+    return len(_token_pattern(needle).findall(_yo_fold(haystack)))
 
 
 def _make_snippet(text: str, tokens: list[str], radius: int = 120) -> str:
-    lowered = fold_text(text)
+    haystack = _yo_fold(text)
     first_index = -1
     match_len = 0
     for token in tokens:
-        idx = lowered.find(token)
-        if idx != -1 and (first_index == -1 or idx < first_index):
-            first_index = idx
-            match_len = len(token)
+        match = _token_pattern(token).search(haystack)
+        if match and (first_index == -1 or match.start() < first_index):
+            first_index = match.start()
+            match_len = match.end() - match.start()
     if first_index == -1:
         snippet = text[: radius * 2].strip()
         return snippet + ("…" if len(text) > radius * 2 else "")
@@ -86,8 +95,15 @@ def _make_snippet(text: str, tokens: list[str], radius: int = 120) -> str:
 
 def _iter_docs(docs_dir: Path) -> list[Path]:
     files: list[Path] = []
+    root = docs_dir.resolve()
     for path in docs_dir.rglob("*"):
-        if path.is_file() and path.suffix.lower() in ALLOWED_SUFFIXES:
+        if not path.is_file() or path.suffix.lower() not in ALLOWED_SUFFIXES:
+            continue
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        if resolved.is_relative_to(root):
             files.append(path)
     return files
 
@@ -104,7 +120,7 @@ def search_documents(
     ],
     max_results: Annotated[
         int,
-        Field(description="Максимум документов в ответе, диапазон 1..20", default=5),
+        Field(description="Максимум документов в ответе, диапазон 1..20"),
     ] = 5,
 ) -> SearchResults:
     """Ищет Markdown/TXT документы базы знаний TechFlow по словам запроса.
@@ -127,11 +143,11 @@ def search_documents(
     for path in _iter_docs(docs_dir):
         try:
             text = path.read_text(encoding="utf-8")
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
         title = _extract_title(text, path.stem)
-        body_lower = fold_text(text)
-        title_lower = fold_text(title)
+        body_lower = text
+        title_lower = title
         score = 0
         for token in tokens:
             score += _count_occurrences(body_lower, token)
@@ -181,7 +197,7 @@ def read_document(
     ],
     max_chars: Annotated[
         int,
-        Field(description="Максимум символов содержимого, диапазон 100..100000", default=20000),
+        Field(description="Максимум символов содержимого, диапазон 100..100000"),
     ] = 20000,
 ) -> DocumentContent:
     """Читает документ базы знаний по doc_id из результата search_documents.
@@ -198,7 +214,7 @@ def read_document(
 
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise ToolError(f"Document not found: {canonical_id}") from exc
 
     limit = clamp(max_chars, 100, 100_000)

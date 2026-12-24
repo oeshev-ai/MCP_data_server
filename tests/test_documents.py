@@ -103,6 +103,47 @@ def test_read_document_rejects_unsupported_suffix(
         get_settings.cache_clear()
 
 
+def test_search_skips_non_utf8_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "ok.md").write_text("# Отпуск\nПравила отпуска\n", encoding="utf-8")
+    (docs / "broken.md").write_bytes(b"\xff\xfe\x00broken")
+    monkeypatch.setenv("DOCS_DIR", str(docs))
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        result = search_documents("отпуск", max_results=5)
+        assert result.total_found == 1
+        assert result.results[0].doc_id == "ok.md"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_search_skips_symlink_outside_docs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    outside = tmp_path / "outside.md"
+    outside.write_text("# Секрет\nотпуск вне каталога\n", encoding="utf-8")
+    (docs / "ok.md").write_text("# Отпуск\nПравила отпуска\n", encoding="utf-8")
+    link = docs / "leak.md"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    monkeypatch.setenv("DOCS_DIR", str(docs))
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        result = search_documents("отпуск", max_results=5)
+        assert [hit.doc_id for hit in result.results] == ["ok.md"]
+    finally:
+        get_settings.cache_clear()
+
+
 def test_docs_are_real_files() -> None:
     docs = Path("data/docs")
     files = list(docs.glob("*.md"))
