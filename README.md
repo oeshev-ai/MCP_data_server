@@ -124,7 +124,7 @@ docker compose up --build
 - Пока запись свежая (`CACHE_TTL_SECONDS`, по умолчанию 600), повторный вызов не ходит в сеть и возвращает `cached=true`.
 - `CACHE_TTL_SECONDS=0` отключает кэш.
 - Если API недоступен, но в кэше есть запись, инструмент возвращает её с `cached=true`, `stale=true` и пишет warning в stderr.
-- Если API недоступен и кэша нет — `ToolError`, как раньше.
+- Если API недоступен и кэша нет — `ToolError`.
 - Ошибка чтения или записи SQLite не роняет инструмент: в stderr уходит warning, запрос обслуживается без кэша.
 
 В демо-логах второй вызов `get_exchange_rates` показывает переход `cached=false` → `cached=true`.
