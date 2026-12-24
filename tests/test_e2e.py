@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TOOLS = {
@@ -133,7 +133,7 @@ async def test_http_server_lists_and_calls_search() -> None:
     try:
         _wait_for_tcp("127.0.0.1", port, timeout=10.0)
         url = f"http://127.0.0.1:{port}/mcp"
-        async with streamablehttp_client(url) as (read, write, _get_session_id):
+        async with streamable_http_client(url) as (read, write, _get_session_id):
             async with ClientSession(read, write) as session:
                 init = await session.initialize()
                 assert init.serverInfo.name == "company-data"

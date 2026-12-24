@@ -129,14 +129,26 @@ def _filter_rates(
     return rates
 
 
+def _cached_payload_usable(payload: dict[str, Any]) -> bool:
+    raw_rates = payload.get("rates")
+    if not isinstance(raw_rates, dict) or not raw_rates:
+        return False
+    try:
+        for value in raw_rates.values():
+            float(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def _from_cached_payload(
     payload: dict[str, Any],
     filtered_symbols: list[str] | None,
     *,
     stale: bool,
 ) -> ExchangeRates:
-    raw_rates = payload.get("rates") or {}
-    if not isinstance(raw_rates, dict):
+    raw_rates = payload.get("rates")
+    if not isinstance(raw_rates, dict) or not raw_rates:
         raise ToolError("Exchange API unavailable: missing rates")
     return ExchangeRates(
         base=str(payload.get("base") or ""),
@@ -178,19 +190,25 @@ def get_exchange_rates(
     if cached_entry is not None:
         cached_payload, fresh = cached_entry
         if fresh:
-            return _from_cached_payload(cached_payload, filtered_symbols, stale=False)
+            if _cached_payload_usable(cached_payload):
+                return _from_cached_payload(cached_payload, filtered_symbols, stale=False)
+            logger.warning(
+                "Currency cache payload unusable for base=%s, fetching from API",
+                base_code,
+            )
+            cached_entry = None
 
     try:
         payload = _request_rates(base_code)
     except ToolError:
-        if cached_entry is not None:
+        if cached_entry is not None and _cached_payload_usable(cached_entry[0]):
             logger.warning(
                 "Exchange API unavailable, returning stale cache for base=%s",
                 base_code,
             )
             return _from_cached_payload(cached_entry[0], filtered_symbols, stale=True)
         stale_entry = _read_cache(base_code)
-        if stale_entry is not None:
+        if stale_entry is not None and _cached_payload_usable(stale_entry[0]):
             logger.warning(
                 "Exchange API unavailable, returning stale cache for base=%s",
                 base_code,

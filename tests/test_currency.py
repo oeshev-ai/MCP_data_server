@@ -9,6 +9,7 @@ import requests_mock
 from mcp.server.fastmcp.exceptions import ToolError
 
 from app.config import get_settings
+from database import cache
 from tools.currency import get_exchange_rates
 
 SUCCESS_PAYLOAD = {
@@ -180,6 +181,33 @@ def test_cache_disabled_when_ttl_zero(monkeypatch: pytest.MonkeyPatch) -> None:
         assert mocker.call_count == 2
     assert first.cached is False
     assert second.cached is False
+
+
+def test_fresh_corrupt_cache_falls_back_to_http() -> None:
+    with requests_mock.Mocker() as mocker:
+        mocker.get(_url(), json=SUCCESS_PAYLOAD)
+        first = get_exchange_rates(base="USD", symbols=["EUR"])
+        assert first.cached is False
+        cache.write_entry("USD", {"base": "USD", "date": "broken"})
+        second = get_exchange_rates(base="USD", symbols=["EUR"])
+        assert mocker.call_count == 2
+    assert second.cached is False
+    assert second.stale is False
+    assert second.rates == {"EUR": 0.92}
+
+
+def test_fresh_non_numeric_cache_falls_back_to_http() -> None:
+    with requests_mock.Mocker() as mocker:
+        mocker.get(_url(), json=SUCCESS_PAYLOAD)
+        get_exchange_rates(base="USD")
+        cache.write_entry(
+            "USD",
+            {"base": "USD", "date": "broken", "rates": {"EUR": "n/a"}, "source": "cache"},
+        )
+        result = get_exchange_rates(base="USD", symbols=["EUR"])
+        assert mocker.call_count == 2
+    assert result.cached is False
+    assert result.rates == {"EUR": 0.92}
 
 
 def test_cache_read_failure_still_fetches(monkeypatch: pytest.MonkeyPatch) -> None:

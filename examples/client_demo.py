@@ -12,7 +12,7 @@ from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,7 +141,7 @@ async def main() -> None:
     if args.transport == "http":
         log.write("transport=http")
         log.write(f"url={args.url}")
-        async with streamablehttp_client(args.url) as (read, write, _get_session_id):
+        async with streamable_http_client(args.url) as (read, write, _get_session_id):
             async with ClientSession(read, write) as session:
                 await _run_session(session, log)
     else:

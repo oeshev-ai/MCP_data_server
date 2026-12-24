@@ -146,12 +146,11 @@ def search_documents(
         except (OSError, UnicodeDecodeError):
             continue
         title = _extract_title(text, path.stem)
-        body_lower = text
-        title_lower = title
+        body = text
         score = 0
         for token in tokens:
-            score += _count_occurrences(body_lower, token)
-            score += 3 * _count_occurrences(title_lower, token)
+            score += _count_occurrences(body, token)
+            score += 3 * _count_occurrences(title, token)
         if score <= 0:
             continue
         hits.append(
