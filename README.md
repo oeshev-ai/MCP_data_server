@@ -3,28 +3,33 @@
 
 # MCP-сервер company-data (TechFlow)
 
-Единая точка доступа к внутренним данным вымышленной компании **TechFlow**: база знаний в Markdown, SQLite со сотрудниками и отделами, внешний REST API курсов валют. Сервер реализован на официальном MCP Python SDK (`mcp`, встроенный `FastMCP`) и работает по транспорту **stdio** — его можно подключить к Cursor, Claude Desktop и MCP Inspector.
+Единая точка доступа к внутренним данным вымышленной компании **TechFlow**: база знаний в Markdown, SQLite со сотрудниками и отделами, внешний REST API курсов валют. Сервер реализован на официальном MCP Python SDK (`mcp`, встроенный `FastMCP`) и работает по транспортам **stdio** и **Streamable HTTP** — его можно подключить к Cursor, Claude Desktop и MCP Inspector.
 
 Легенда: внутренние документы на русском, справочник сотрудников, курсы валют для пересчёта прайса из долларов в рубли и евро.
 
 ## Архитектура
 
 ```text
-MCP-клиент  ⇄  stdio / JSON-RPC  ⇄  FastMCP (company-data)
-                                         │
-                                         ▼
-                                   tools/*  (register)
-                          ┌──────────────┼──────────────┐
-                          ▼              ▼              ▼
-                     data/docs/     SQLite          REST API
-                   Markdown/TXT   company.db    open.er-api.com
+MCP-клиент  ⇄  stdio / JSON-RPC          ⇄  FastMCP (company-data)
+MCP-клиент  ⇄  Streamable HTTP /mcp      ⇄           │
+                                                     ▼
+                                               tools/*  (register)
+                                      ┌──────────────┼──────────────┐
+                                      ▼              ▼              ▼
+                                 data/docs/     SQLite          REST API
+                               Markdown/TXT   company.db    open.er-api.com
+                                                   │              │
+                                                   │              ▼
+                                                   │         cache.db
+                                                   │       (TTL-кэш курсов)
+                                              read-only
 ```
 
 Расширяемость построена на паттерне регистрации. Каждый модуль в `tools/` экспортирует `register(mcp)`, внутри которой объявляет инструменты через `@mcp.tool()`. `server/registry.py` вызывает `register` для списка модулей. Чтобы добавить инструмент, достаточно нового модуля и одной строки в реестре.
 
-Точка входа `python -m app.main` читает настройки, пишет логи **только в stderr** (stdout занят протоколом), проверяет наличие БД и каталога документов и запускает `build_server().run(transport="stdio")`.
+Точка входа `python -m app.main` читает настройки, пишет логи **только в stderr**, проверяет наличие БД и каталога документов и запускает `build_server(settings).run(transport=settings.mcp_transport)`. Для stdio stdout занят протоколом; для HTTP сервер слушает `MCP_HOST:MCP_PORT` и endpoint `/mcp`.
 
-Относительные пути `DOCS_DIR` и `DB_PATH` резолвятся от корня проекта, а не от текущей директории: Claude Desktop и Cursor часто стартуют процесс с произвольным cwd.
+Относительные пути `DOCS_DIR`, `DB_PATH` и `CACHE_DB_PATH` резолвятся от корня проекта, а не от текущей директории: Claude Desktop и Cursor часто стартуют процесс с произвольным cwd.
 
 ## Инструменты
 
@@ -33,10 +38,12 @@ MCP-клиент  ⇄  stdio / JSON-RPC  ⇄  FastMCP (company-data)
 | `search_documents` | Поиск по базе знаний | `query: str`, `max_results: int = 5` (clamp 1..20) | `{query, total_found, results: [{doc_id, title, score, snippet}]}` |
 | `read_document` | Чтение документа по `doc_id` | `doc_id: str`, `max_chars: int = 20000` (clamp 100..100000) | `{doc_id, title, content, truncated, size_chars}` |
 | `query_employees` | Выборка сотрудников из SQLite | `name: str \| None`, `department: str \| None`, `limit: int = 20` (clamp 1..100) | `{count, employees: [...]}`; `count` — число совпадений, список обрезается по `limit` |
-| `get_exchange_rates` | Курсы валют через REST API | `base: str = "USD"`, `symbols: list[str] \| None` | `{base, date, rates, source}` |
+| `get_exchange_rates` | Курсы валют через REST API | `base: str = "USD"`, `symbols: list[str] \| None` | `{base, date, rates, source, cached, stale}` |
 | `list_departments` | Справочник отделов | без параметров | `{departments: [{id, name, location, head_count}]}` |
 
-Пустой поиск и пустая выборка сотрудников — успешный ответ, не ошибка. Ошибки инструментов возвращаются как `ToolError` (`isError=true`): короткий запрос, выход за каталог docs, отсутствующий файл, недоступный API.
+Пустой поиск и пустая выборка сотрудников — успешный ответ, не ошибка. Ошибки инструментов возвращаются как `ToolError` (`isError=true`): короткий запрос, выход за каталог docs, отсутствующий файл, недоступный API без кэша.
+
+Поля `cached` и `stale` у `get_exchange_rates`: `cached=true` — ответ взят из SQLite-кэша; `stale=true` — API недоступен, отдана последняя сохранённая запись.
 
 ## Запуск
 
@@ -62,9 +69,9 @@ python -m database.seed
 python examples/client_demo.py
 ```
 
-Сервер вручную: `python -m app.main`. Он молча ждёт JSON-RPC на stdin — так и должно быть для stdio.
+Сервер вручную: `python -m app.main`. При `MCP_TRANSPORT=stdio` он молча ждёт JSON-RPC на stdin — так и должно быть.
 
-Демо-клиент поднимает сервер subprocess'ом, печатает имя сервера и список инструментов, вызывает все инструменты и пишет транскрипт в `examples/demo_output.log`.
+Демо-клиент по умолчанию поднимает сервер subprocess'ом, печатает имя сервера и список инструментов, вызывает все инструменты (курсы — дважды) и пишет транскрипт в `examples/demo_output.log`.
 
 Проверка качества:
 
@@ -74,13 +81,61 @@ ruff check .
 pytest
 ```
 
+CI в GitHub Actions гоняет те же проверки на Python 3.11 и 3.12 без живых HTTP-вызовов: валютные тесты используют `requests-mock`, e2e поднимает локальный subprocess.
+
+## HTTP-транспорт
+
+Второй транспорт включается переменными окружения, без дополнительных зависимостей: uvicorn и starlette уже приходят вместе с `mcp`.
+
+```powershell
+$env:MCP_TRANSPORT='streamable-http'
+$env:MCP_HOST='127.0.0.1'
+$env:MCP_PORT='8000'
+python -m app.main
+```
+
+В stderr появится строка `Serving on http://127.0.0.1:8000/mcp`. HTTP-сервер для демо нужно запустить отдельно, затем:
+
+```powershell
+python examples\client_demo.py --transport http --url http://127.0.0.1:8000/mcp
+```
+
+Транскрипт HTTP-прогона — `examples/demo_output_http.log`.
+
+Конфиги клиентов:
+
+- Cursor: `examples/cursor_mcp_http.json` — поле `url` вместо `command`.
+- Claude Desktop: `examples/claude_desktop_config_http.json` — мост `npx mcp-remote` на `http://127.0.0.1:8000/mcp`.
+- MCP Inspector: транспорт **Streamable HTTP**, URL `http://127.0.0.1:8000/mcp`. Скриншоты: `docs/screenshots/inspector_http.png`, `docs/screenshots/inspector_http_tools.png`.
+
+Docker Compose поднимает тот же HTTP-сервер:
+
+```bash
+docker compose up --build
+```
+
+Порт публикуется только на `127.0.0.1:8000`. Healthcheck проверяет TCP-доступность порта внутри контейнера.
+
+## Кэш и устойчивость
+
+Курсы валют кэшируются в отдельном файле `database/cache.db` (создаётся при первом успешном запросе, в git не попадает). `company.db` по-прежнему открывается только на чтение.
+
+- Ключ кэша — базовая валюта `base`; полный набор `rates` хранится целиком, `symbols` фильтруются после чтения.
+- Пока запись свежая (`CACHE_TTL_SECONDS`, по умолчанию 600), повторный вызов не ходит в сеть и возвращает `cached=true`.
+- `CACHE_TTL_SECONDS=0` отключает кэш.
+- Если API недоступен, но в кэше есть запись, инструмент возвращает её с `cached=true`, `stale=true` и пишет warning в stderr.
+- Если API недоступен и кэша нет — `ToolError`, как раньше.
+- Ошибка чтения или записи SQLite не роняет инструмент: в stderr уходит warning, запрос обслуживается без кэша.
+
+В демо-логах второй вызов `get_exchange_rates` показывает переход `cached=false` → `cached=true`.
+
 ## Подключение клиентов
 
 Подставьте свой абсолютный путь к интерпретатору venv и корню проекта.
 
 ### Cursor
 
-Скопируйте `examples/cursor_mcp.json` в `.cursor/mcp.json` либо в пользовательский MCP-конфиг Cursor.
+Скопируйте `examples/cursor_mcp.json` в `.cursor/mcp.json` либо в пользовательский MCP-конфиг Cursor. Для HTTP — `examples/cursor_mcp_http.json` при уже запущенном сервере.
 
 Windows:
 
@@ -132,9 +187,11 @@ Linux/macOS:
 - Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
 
-Содержимое — тот же формат, что в `examples/claude_desktop_config.json`. После правки полностью перезапустите Claude Desktop.
+Содержимое — тот же формат, что в `examples/claude_desktop_config.json`. Для HTTP используйте мост из `examples/claude_desktop_config_http.json`. После правки полностью перезапустите Claude Desktop.
 
 ### MCP Inspector
+
+stdio:
 
 ```bash
 npx @modelcontextprotocol/inspector python -m app.main
@@ -146,7 +203,7 @@ npx @modelcontextprotocol/inspector python -m app.main
 npx @modelcontextprotocol/inspector .\.venv\Scripts\python.exe -m app.main
 ```
 
-Inspector откроет UI со списком инструментов и формой вызова.
+Для HTTP запустите сервер с `MCP_TRANSPORT=streamable-http`, откройте Inspector, выберите транспорт Streamable HTTP и URL `http://127.0.0.1:8000/mcp`.
 
 ### Docker (stdio)
 
@@ -196,11 +253,12 @@ docker run -i --rm mcp-company-data
 
 ## Безопасность
 
-- SQLite открывается только на чтение: `file:...?mode=ro`.
+- SQLite `company.db` открывается только на чтение: `file:...?mode=ro`. Кэш курсов пишется в отдельный `cache.db`.
 - Все SQL-параметры передаются плейсхолдерами; пользовательский ввод не склеивается в текст запроса. Символы `%` и `_` в фильтре ФИО экранируются.
-- `read_document` проверяет `doc_id` регулярным выражением, запрещает `..`, после `resolve()` требует, чтобы путь оставался внутри `DOCS_DIR`, и читает только `.md`/`.txt`.
+- `read_document` проверяет `doc_id` регулярным выражением, запрещает `..`, после `resolve()` требует, чтобы путь оставался внутри `DOCS_DIR`, и читает только `.md`/`.txt`. Поиск тоже отбрасывает файлы, чей resolved-путь выходит из каталога документов.
 - HTTP-клиент курсов валют ходит с таймаутом, User-Agent и одним повтором при сетевой ошибке или HTTP 5xx, с короткой паузой перед повтором.
 - Логи и диагностика идут в stderr, чтобы не ломать JSON-RPC. Логи содержат аргументы вызовов, данные демонстрационные.
+- У Streamable HTTP нет аутентификации. По умолчанию сервер слушает `127.0.0.1`. Публиковать его наружу можно только за reverse proxy с auth — это вне скоупа демо.
 
 ## Troubleshooting
 
@@ -210,11 +268,15 @@ docker run -i --rm mcp-company-data
 
 **Ошибки разбора протокола / «мусор» в stdout.** Любой `print()` в stdout ломает MCP. Диагностика должна идти в stderr. Не оборачивайте запуск в скрипты, которые печатают баннеры.
 
-**Сервер стартует из «чужой» директории.** Пути в настройках резолвятся от корня репозитория. Если задаёте абсолютные `DOCS_DIR`/`DB_PATH` в `.env`, указывайте существующие пути.
+**Сервер стартует из «чужой» директории.** Пути в настройках резолвятся от корня репозитория. Если задаёте абсолютные `DOCS_DIR`/`DB_PATH`/`CACHE_DB_PATH` в `.env`, указывайте существующие пути.
 
-**`get_exchange_rates` падает с unavailable.** Проверьте сеть и `EXCHANGE_API_BASE_URL`. Для офлайн-проверки остальных инструментов этот вызов можно пропустить.
+**`get_exchange_rates` падает с unavailable.** Проверьте сеть и `EXCHANGE_API_BASE_URL`. Если в `cache.db` уже есть запись, инструмент может вернуть устаревшие курсы с `stale=true`. Для офлайн-проверки остальных инструментов этот вызов можно пропустить.
 
 **Инструменты не появляются в Cursor.** Убедитесь, что сервер называется `company-data`, процесс не пишет в stdout и команда запуска совпадает с `python -m app.main` при выставленном `PYTHONPATH`.
+
+**Порт занят.** Если `MCP_PORT=8000` уже слушает другой процесс, сервер не стартует. Освободите порт или задайте другой `MCP_PORT` и обновите URL клиента.
+
+**Неверный URL HTTP.** Endpoint FastMCP — `/mcp`, не `/`. Для локального запуска: `http://127.0.0.1:8000/mcp`. `client_demo.py --transport http` подключается к уже запущенному серверу и сам процесс не поднимает.
 
 ## Лицензия
 
