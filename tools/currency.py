@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
@@ -20,6 +21,7 @@ logger = logging.getLogger("tools.currency")
 CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
 USER_AGENT = "TechFlow-company-data-mcp/1.0"
 CONNECT_TIMEOUT = 3.05
+RETRY_BACKOFF_SECONDS = 0.2
 
 
 class ExchangeRates(BaseModel):
@@ -58,12 +60,16 @@ def _request_rates(base: str) -> dict[str, Any]:
             except (requests.Timeout, requests.ConnectionError) as exc:
                 last_error = exc
                 logger.warning("Exchange API attempt %s failed: %s", attempt + 1, exc)
+                if attempt == 0:
+                    time.sleep(RETRY_BACKOFF_SECONDS)
                 continue
             except requests.HTTPError as exc:
                 status = exc.response.status_code if exc.response is not None else 0
                 if status >= 500:
                     last_error = exc
                     logger.warning("Exchange API attempt %s failed: %s", attempt + 1, exc)
+                    if attempt == 0:
+                        time.sleep(RETRY_BACKOFF_SECONDS)
                     continue
                 raise ToolError(f"Exchange API unavailable: {exc}") from exc
             except requests.RequestException as exc:
@@ -78,7 +84,7 @@ def _request_rates(base: str) -> dict[str, Any]:
 def get_exchange_rates(
     base: Annotated[
         str,
-        Field(description="Базовая валюта ISO 4217, три латинские буквы", default="USD"),
+        Field(description="Базовая валюта ISO 4217, три латинские буквы"),
     ] = "USD",
     symbols: Annotated[
         list[str] | None,

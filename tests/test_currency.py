@@ -46,7 +46,8 @@ def test_unsupported_base_currency() -> None:
             get_exchange_rates(base="XXX")
 
 
-def test_timeout_is_tool_error() -> None:
+def test_timeout_is_tool_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tools.currency.time.sleep", lambda _seconds: None)
     with requests_mock.Mocker() as mocker:
         mocker.get(_url(), exc=requests.Timeout)
         with pytest.raises(ToolError, match="Exchange API unavailable"):

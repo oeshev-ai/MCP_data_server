@@ -1,10 +1,10 @@
 {
   "mcpServers": {
     "company-data": {
-      "command": "D:\\COURSE\\MCP_data_server\\.venv\\Scripts\\python.exe",
+      "command": "/ABS/PATH/MCP_data_server/.venv/Scripts/python.exe",
       "args": ["-m", "app.main"],
       "env": {
-        "PYTHONPATH": "D:\\COURSE\\MCP_data_server"
+        "PYTHONPATH": "/ABS/PATH/MCP_data_server"
       }
     }
   }

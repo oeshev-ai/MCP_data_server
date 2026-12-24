@@ -85,9 +85,9 @@ Windows:
 {
   "mcpServers": {
     "company-data": {
-      "command": "D:\\COURSE\\MCP_data_server\\.venv\\Scripts\\python.exe",
+      "command": "C:\\ABS\\PATH\\MCP_data_server\\.venv\\Scripts\\python.exe",
       "args": ["-m", "app.main"],
-      "env": { "PYTHONPATH": "D:\\COURSE\\MCP_data_server" }
+      "env": { "PYTHONPATH": "C:\\ABS\\PATH\\MCP_data_server" }
     }
   }
 }
@@ -196,8 +196,8 @@ docker run -i --rm mcp-company-data
 - SQLite открывается только на чтение: `file:...?mode=ro`.
 - Все SQL-параметры передаются плейсхолдерами; пользовательский ввод не склеивается в текст запроса. Символы `%` и `_` в фильтре ФИО экранируются.
 - `read_document` проверяет `doc_id` регулярным выражением, запрещает `..`, после `resolve()` требует, чтобы путь оставался внутри `DOCS_DIR`, и читает только `.md`/`.txt`.
-- HTTP-клиент курсов валют ходит с таймаутом, User-Agent и одним повтором при сетевой ошибке.
-- Логи и диагностика идут в stderr, чтобы не ломать JSON-RPC.
+- HTTP-клиент курсов валют ходит с таймаутом, User-Agent и одним повтором при сетевой ошибке или HTTP 5xx, с короткой паузой перед повтором.
+- Логи и диагностика идут в stderr, чтобы не ломать JSON-RPC. Логи содержат аргументы вызовов, данные демонстрационные.
 
 ## Troubleshooting
 

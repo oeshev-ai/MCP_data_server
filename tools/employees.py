@@ -56,7 +56,7 @@ def query_employees(
     ] = None,
     limit: Annotated[
         int,
-        Field(description="Максимум записей, диапазон 1..100", default=20),
+        Field(description="Максимум записей, диапазон 1..100"),
     ] = 20,
 ) -> EmployeeList:
     """Возвращает сотрудников TechFlow из SQLite с фильтром по ФИО и отделу.

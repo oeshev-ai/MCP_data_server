@@ -43,9 +43,6 @@ def log_tool(fn: F) -> F:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         started = time.perf_counter()
         bound = kwargs if not args else {"args": args, **kwargs}
-        if "name" in bound:
-            redacted = "<redacted>" if bound.get("name") else bound.get("name")
-            bound = {**bound, "name": redacted}
         try:
             result = fn(*args, **kwargs)
         except Exception:
@@ -81,6 +78,7 @@ def readonly_db() -> Iterator[sqlite3.Connection]:
         "norm_text",
         1,
         lambda value: None if value is None else fold_text(str(value)),
+        deterministic=True,
     )
     try:
         yield conn
