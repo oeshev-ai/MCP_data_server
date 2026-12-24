@@ -1,4 +1,5 @@
 [![CI](https://github.com/oeshev-ai/MCP_data_server/actions/workflows/ci.yml/badge.svg)](https://github.com/oeshev-ai/MCP_data_server/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/oeshev-ai/MCP_data_server)](LICENSE)
 
 # MCP-сервер company-data (TechFlow)
 
@@ -39,7 +40,7 @@ MCP-клиент  ⇄  stdio / JSON-RPC  ⇄  FastMCP (company-data)
 
 ## Запуск
 
-Требуется Python 3.11+.
+Требуется Python 3.11+. Версии зависимостей запинены; обновление — осознанный бамп + прогон тестов.
 
 ```powershell
 python -m venv .venv
@@ -214,3 +215,7 @@ docker run -i --rm mcp-company-data
 **`get_exchange_rates` падает с unavailable.** Проверьте сеть и `EXCHANGE_API_BASE_URL`. Для офлайн-проверки остальных инструментов этот вызов можно пропустить.
 
 **Инструменты не появляются в Cursor.** Убедитесь, что сервер называется `company-data`, процесс не пишет в stdout и команда запуска совпадает с `python -m app.main` при выставленном `PYTHONPATH`.
+
+## Лицензия
+
+Проект распространяется по лицензии MIT. Полный текст — в файле [LICENSE](LICENSE).

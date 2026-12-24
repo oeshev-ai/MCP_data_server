@@ -1,4 +1,4 @@
-mcp>=1.10,<2
-pydantic>=2.7
-pydantic-settings>=2.2
-requests>=2.31
+mcp==1.30.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+requests==2.34.2
