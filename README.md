@@ -1,3 +1,5 @@
+[![CI](https://github.com/oeshev-ai/MCP_data_server/actions/workflows/ci.yml/badge.svg)](https://github.com/oeshev-ai/MCP_data_server/actions/workflows/ci.yml)
+
 # MCP-сервер company-data (TechFlow)
 
 Единая точка доступа к внутренним данным вымышленной компании **TechFlow**: база знаний в Markdown, SQLite со сотрудниками и отделами, внешний REST API курсов валют. Сервер реализован на официальном MCP Python SDK (`mcp`, встроенный `FastMCP`) и работает по транспорту **stdio** — его можно подключить к Cursor, Claude Desktop и MCP Inspector.
