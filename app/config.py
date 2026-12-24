@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,11 +33,29 @@ class Settings(BaseSettings):
     exchange_api_base_url: str = "https://open.er-api.com/v6"
     http_timeout: float = 10
     log_level: str = "INFO"
+    mcp_transport: Literal["stdio", "streamable-http"] = "stdio"
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = 8000
 
     @field_validator("docs_dir", "db_path", mode="before")
     @classmethod
     def _coerce_path(cls, value: str | Path) -> Path:
         return Path(value)
+
+    @field_validator("mcp_host")
+    @classmethod
+    def _non_empty_host(cls, value: str) -> str:
+        host = value.strip()
+        if not host:
+            raise ValueError("MCP_HOST must be a non-empty string")
+        return host
+
+    @field_validator("mcp_port")
+    @classmethod
+    def _valid_port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("MCP_PORT must be in 1..65535")
+        return value
 
     @field_validator("http_timeout")
     @classmethod

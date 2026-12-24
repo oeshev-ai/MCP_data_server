@@ -1,4 +1,4 @@
-"""Точка входа: python -m app.main (транспорт stdio)."""
+"""Точка входа: python -m app.main (stdio или streamable-http)."""
 
 from __future__ import annotations
 
@@ -44,11 +44,18 @@ def main() -> None:
     setup_logging(settings.log_level)
     ensure_runtime_dependencies()
     logger.info(
-        "Starting company-data MCP server (docs=%s, db=%s)",
+        "Starting company-data MCP server (docs=%s, db=%s, transport=%s)",
         settings.docs_dir,
         settings.db_path,
+        settings.mcp_transport,
     )
-    build_server().run(transport="stdio")
+    mcp = build_server(settings)
+    if settings.mcp_transport == "streamable-http":
+        print(
+            f"Serving on http://{settings.mcp_host}:{settings.mcp_port}/mcp",
+            file=sys.stderr,
+        )
+    mcp.run(transport=settings.mcp_transport)
 
 
 if __name__ == "__main__":
