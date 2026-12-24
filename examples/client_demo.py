@@ -106,6 +106,12 @@ async def _run_session(session: ClientSession, log: Transcript) -> None:
         "get_exchange_rates",
         {"base": "USD", "symbols": ["EUR", "RUB"]},
     )
+    await _call(
+        session,
+        log,
+        "get_exchange_rates",
+        {"base": "USD", "symbols": ["EUR", "RUB"]},
+    )
 
 
 def _parse_args() -> argparse.Namespace:

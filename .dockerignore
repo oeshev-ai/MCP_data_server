@@ -9,3 +9,5 @@ docs
 examples
 *.md
 !README.md
+database/cache.db
+database/cache.db-*

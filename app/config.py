@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     docs_dir: Path = Path("data/docs")
     db_path: Path = Path("database/company.db")
+    cache_db_path: Path = Path("database/cache.db")
+    cache_ttl_seconds: int = 600
     exchange_api_base_url: str = "https://open.er-api.com/v6"
     http_timeout: float = 10
     log_level: str = "INFO"
@@ -37,10 +39,17 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8000
 
-    @field_validator("docs_dir", "db_path", mode="before")
+    @field_validator("docs_dir", "db_path", "cache_db_path", mode="before")
     @classmethod
     def _coerce_path(cls, value: str | Path) -> Path:
         return Path(value)
+
+    @field_validator("cache_ttl_seconds")
+    @classmethod
+    def _non_negative_ttl(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("CACHE_TTL_SECONDS must be greater than or equal to 0")
+        return value
 
     @field_validator("mcp_host")
     @classmethod
@@ -76,6 +85,7 @@ class Settings(BaseSettings):
     def model_post_init(self, __context: object) -> None:
         object.__setattr__(self, "docs_dir", resolve_project_path(self.docs_dir))
         object.__setattr__(self, "db_path", resolve_project_path(self.db_path))
+        object.__setattr__(self, "cache_db_path", resolve_project_path(self.cache_db_path))
         object.__setattr__(
             self,
             "exchange_api_base_url",

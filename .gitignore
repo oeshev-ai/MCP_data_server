@@ -10,3 +10,5 @@ dist/
 build/
 .coverage
 htmlcov/
+database/cache.db
+database/cache.db-*

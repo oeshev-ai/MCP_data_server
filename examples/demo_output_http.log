@@ -1,4 +1,4 @@
-demo started at 2026-12-24T06:39:14.868746+00:00
+demo started at 2026-12-24T06:45:28.991496+00:00
 python=D:\COURSE\MCP_data_server\.venv\Scripts\python.exe
 root=D:\COURSE\MCP_data_server
 transport=http
@@ -180,10 +180,31 @@ tool_names=['search_documents', 'read_document', 'query_employees', 'list_depart
       "EUR": 0.936496,
       "RUB": 82.55714
     },
-    "source": "open.er-api.com"
+    "source": "open.er-api.com",
+    "cached": false,
+    "stale": false
   },
   "content": [
-    "{\n  \"base\": \"USD\",\n  \"date\": \"Thu, 24 Dec 2026 00:02:31 +0000\",\n  \"rates\": {\n    \"EUR\": 0.936496,\n    \"RUB\": 82.55714\n  },\n  \"source\": \"open.er-api.com\"\n}"
+    "{\n  \"base\": \"USD\",\n  \"date\": \"Thu, 24 Dec 2026 00:02:31 +0000\",\n  \"rates\": {\n    \"EUR\": 0.936496,\n    \"RUB\": 82.55714\n  },\n  \"source\": \"open.er-api.com\",\n  \"cached\": false,\n  \"stale\": false\n}"
+  ]
+}
+
+=== call_tool get_exchange_rates args={"base": "USD", "symbols": ["EUR", "RUB"]} ===
+{
+  "isError": false,
+  "structuredContent": {
+    "base": "USD",
+    "date": "Thu, 24 Dec 2026 00:02:31 +0000",
+    "rates": {
+      "EUR": 0.936496,
+      "RUB": 82.55714
+    },
+    "source": "open.er-api.com",
+    "cached": true,
+    "stale": false
+  },
+  "content": [
+    "{\n  \"base\": \"USD\",\n  \"date\": \"Thu, 24 Dec 2026 00:02:31 +0000\",\n  \"rates\": {\n    \"EUR\": 0.936496,\n    \"RUB\": 82.55714\n  },\n  \"source\": \"open.er-api.com\",\n  \"cached\": true,\n  \"stale\": false\n}"
   ]
 }
 
