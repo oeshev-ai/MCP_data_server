@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any, TypeVar
 
+from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
 from app.config import get_settings
@@ -45,14 +46,23 @@ def log_tool(fn: F) -> F:
         bound = kwargs if not args else {"args": args, **kwargs}
         try:
             result = fn(*args, **kwargs)
-        except Exception:
+        except Exception as exc:
             elapsed_ms = (time.perf_counter() - started) * 1000
-            logger.exception(
-                "tool=%s args=%s failed duration_ms=%.1f",
-                fn.__name__,
-                bound,
-                elapsed_ms,
-            )
+            if isinstance(exc, ToolError):
+                logger.warning(
+                    "tool=%s args=%s failed duration_ms=%.1f error=%s",
+                    fn.__name__,
+                    bound,
+                    elapsed_ms,
+                    exc,
+                )
+            else:
+                logger.exception(
+                    "tool=%s args=%s failed duration_ms=%.1f",
+                    fn.__name__,
+                    bound,
+                    elapsed_ms,
+                )
             raise
         elapsed_ms = (time.perf_counter() - started) * 1000
         logger.info(

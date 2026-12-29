@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
+from app.config import PROJECT_ROOT
 from tools.documents import read_document, search_documents
 
 
@@ -26,6 +27,24 @@ def test_search_empty_result_is_not_error() -> None:
 def test_search_rejects_short_query() -> None:
     with pytest.raises(ToolError, match="at least 2"):
         search_documents("я")
+
+
+def test_search_keeps_tech_tokens_like_cpp() -> None:
+    result = search_documents("C++", max_results=5)
+    assert result.query == "C++"
+    assert result.total_found == 0
+    sharp = search_documents("C#", max_results=5)
+    assert sharp.total_found == 0
+
+
+def test_search_matches_russian_word_forms() -> None:
+    base = search_documents("отпуск", max_results=5)
+    inflected = search_documents("отпуске", max_results=5)
+    employee = search_documents("сотрудника", max_results=5)
+    assert inflected.total_found >= 1
+    assert inflected.results[0].doc_id == "vacation_policy.md"
+    assert base.results[0].doc_id == "vacation_policy.md"
+    assert employee.total_found >= 1
 
 
 def test_search_ignores_punctuation_and_yo() -> None:
@@ -145,6 +164,6 @@ def test_search_skips_symlink_outside_docs(
 
 
 def test_docs_are_real_files() -> None:
-    docs = Path("data/docs")
+    docs = PROJECT_ROOT / "data" / "docs"
     files = list(docs.glob("*.md"))
     assert 6 <= len(files) <= 8

@@ -15,8 +15,11 @@ from tools.common import clamp, fold_text, log_tool
 
 DOC_ID_RE = re.compile(r"^[\w\-./]+$")
 HEADING_RE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
-TOKEN_RE = re.compile(r"\w+", re.UNICODE)
+TOKEN_RE = re.compile(r"\.\w+|\w+(?:[+#]+)?", re.UNICODE)
+WORD_RE = re.compile(r"\w+", re.UNICODE)
 ALLOWED_SUFFIXES = {".md", ".txt"}
+RU_MIN_STEM = 5
+RU_MAX_ENDING = 3
 
 
 class SearchHit(BaseModel):
@@ -52,7 +55,31 @@ def _extract_title(text: str, fallback: str) -> str:
 
 
 def _tokenize(query: str) -> list[str]:
-    return [fold_text(token) for token in TOKEN_RE.findall(query) if len(token) >= 2]
+    tokens = [fold_text(token) for token in TOKEN_RE.findall(query) if len(token) >= 2]
+    if tokens:
+        return tokens
+    compact = fold_text(query.strip())
+    if len(compact) >= 2:
+        return [compact]
+    return []
+
+
+def _is_cyrillic_token(token: str) -> bool:
+    return any("а" <= char <= "я" or char == "ё" for char in fold_text(token))
+
+
+def _cyrillic_stems_match(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    if min(len(left), len(right)) < RU_MIN_STEM:
+        return False
+    index = 0
+    limit = min(len(left), len(right))
+    while index < limit and left[index] == right[index]:
+        index += 1
+    if index < RU_MIN_STEM:
+        return False
+    return (len(left) - index) <= RU_MAX_ENDING and (len(right) - index) <= RU_MAX_ENDING
 
 
 def _yo_fold(value: str) -> str:
@@ -67,7 +94,35 @@ def _token_pattern(token: str) -> re.Pattern[str]:
 def _count_occurrences(haystack: str, needle: str) -> int:
     if not needle:
         return 0
-    return len(_token_pattern(needle).findall(_yo_fold(haystack)))
+    folded = _yo_fold(haystack)
+    count = len(_token_pattern(needle).findall(folded))
+    if not _is_cyrillic_token(needle):
+        return count
+    needle_folded = fold_text(needle)
+    extra = 0
+    for match in WORD_RE.finditer(folded):
+        word = fold_text(match.group())
+        if needle_folded in word:
+            continue
+        if _cyrillic_stems_match(needle_folded, word):
+            extra += 1
+    return count + extra
+
+
+def _first_token_span(haystack: str, token: str) -> tuple[int, int] | None:
+    match = _token_pattern(token).search(haystack)
+    best = (match.start(), match.end()) if match else None
+    if not _is_cyrillic_token(token):
+        return best
+    needle_folded = fold_text(token)
+    for word_match in WORD_RE.finditer(haystack):
+        word = fold_text(word_match.group())
+        if needle_folded in word or _cyrillic_stems_match(needle_folded, word):
+            span = (word_match.start(), word_match.end())
+            if best is None or span[0] < best[0]:
+                return span
+            break
+    return best
 
 
 def _make_snippet(text: str, tokens: list[str], radius: int = 120) -> str:
@@ -75,10 +130,10 @@ def _make_snippet(text: str, tokens: list[str], radius: int = 120) -> str:
     first_index = -1
     match_len = 0
     for token in tokens:
-        match = _token_pattern(token).search(haystack)
-        if match and (first_index == -1 or match.start() < first_index):
-            first_index = match.start()
-            match_len = match.end() - match.start()
+        span = _first_token_span(haystack, token)
+        if span and (first_index == -1 or span[0] < first_index):
+            first_index = span[0]
+            match_len = span[1] - span[0]
     if first_index == -1:
         snippet = text[: radius * 2].strip()
         return snippet + ("…" if len(text) > radius * 2 else "")
